@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>イージングの違い</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700;900&family=JetBrains+Mono:wght@400;700&display=swap">
+<style>
+/* VOICE: 授業でプロジェクターに映す、やさしく明快な教材（レスポンシブ図解と同じシリーズ）
+   IDEA: 5本のレーンを同時に走るボール＝「同じ時間・同じ距離でも、速さの配分が違う」
+   PICTURE: 色分けしたレーンと、同じ色で重ねた5本のカーブ。カーブ上の点がボールと同期して動く
+   COLOUR/TYPE: サンプルサイトの青 #4A7AB5 と夕焼け #D4785C を軸に5色、Noto Sans JP + JetBrains Mono
+   LAYOUT: 体験（レーン）→ グラフの読み方 → カードのhoverで試す → 使い分けとコード */
+:root{color-scheme:light dark;--bg:light-dark(#f6f8fb,#0f1520);--card:light-dark(#fff,#18202d);--ink:light-dark(#1f2733,#e6ebf2);--sub:light-dark(#5d6878,#9aa6b6);--line:light-dark(#dde3eb,#2a3444);--code:light-dark(#f1f4f8,#121925);--blue:light-dark(#4A7AB5,#7fa9dd);--blue-soft:light-dark(#e6eef8,#1d2c42);
+--c0:light-dark(#8a94a3,#a3adbb);--c1:light-dark(#4A7AB5,#7fa9dd);--c2:light-dark(#2f9e7a,#5cc9a3);--c3:light-dark(#D4785C,#e8957b);--c4:light-dark(#8e5bb8,#b48ae0)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 'Noto Sans JP',system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}.wrap{max-width:1100px;margin:0 auto}
+h1{font-size:clamp(30px,5vw,44px);line-height:1.1;margin:0 0 12px;font-weight:900;text-wrap:balance}
+h2{font-size:clamp(22px,3vw,30px);line-height:1.2;margin:0 0 10px;text-wrap:balance}
+p{margin:0 0 12px;max-width:68ch}.lead{color:var(--sub);font-size:17px}
+code{font-family:'JetBrains Mono',monospace;font-size:.92em}
+button{font:inherit;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+button.on{background:var(--blue);border-color:var(--blue);color:#fff}
+@media (prefers-reduced-motion:reduce){*:not(.demo),*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.hero{background:var(--card);border-bottom:1px solid var(--line)}
+.ctrl{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin:18px 0 16px}
+.ctrl label{display:flex;align-items:center;gap:10px;font-size:15px}
+.ctrl input[type=range]{width:180px;accent-color:var(--blue);height:44px}
+.ctrl output{font-family:'JetBrains Mono',monospace;font-weight:700;min-width:3.5em}
+.lanes{display:grid;gap:10px}
+.lane{display:grid;grid-template-columns:200px minmax(0,1fr);gap:16px;align-items:center}
+@media(max-width:640px){.lane{grid-template-columns:minmax(0,1fr);gap:4px}}
+.lname code{font-weight:700;font-size:17px}.lname span{display:block;font-size:13px;color:var(--sub);line-height:1.4}
+.track{position:relative;height:44px;border-radius:999px;background:var(--code);border:1px solid var(--line)}
+.track::after{content:"ゴール";position:absolute;right:10px;top:50%;transform:translateY(-50%);font-size:11px;color:var(--sub)}
+.ball{position:absolute;top:7px;left:7px;width:28px;height:28px;border-radius:50%;background:var(--col);box-shadow:0 2px 6px rgba(0,0,0,.2);transition-property:left;z-index:1}
+.track.go .ball{left:calc(100% - 35px)}
+.note{font-size:14px;color:var(--sub);margin-top:14px}
+</style>
+<section class="band hero"><div class="wrap">
+  <h1>イージング＝速さの配分</h1>
+  <p class="lead">5つのボールは <b>同じ時間</b> で <b>同じ距離</b> を進みます。違うのは「どこで速く、どこでゆっくり動くか」だけ。これがイージング（<code>transition</code> の速さの変化）です。</p>
+  <div class="ctrl">
+    <button type="button" id="play" class="on">一時停止</button>
+    <button type="button" id="once">1回だけ動かす</button>
+    <label>動く時間 <input type="range" id="dur" min="0.3" max="3" step="0.1" value="1.5" aria-label="動く時間（秒）"><output id="durv">1.5s</output></label>
+  </div>
+  <div class="lanes" id="lanes"></div>
+  <p class="note">💡 「動く時間」を短くすると、実際のhoverに近い速さで見られます（授業のカードは 0.3s）。</p>
+</div></section>
+
+<style>
+.graph{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:28px;align-items:center;margin-top:18px}
+@media(max-width:760px){.graph{grid-template-columns:minmax(0,1fr)}}
+.fig{position:relative;aspect-ratio:1/1;max-width:440px;width:100%;background:var(--card);border:1px solid var(--line);border-radius:16px}
+.fig svg{position:absolute;inset:0;width:100%;height:100%}
+.pick{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.pick button{display:flex;align-items:center;gap:8px;font-family:'JetBrains Mono',monospace;font-size:14px}
+.pick i{width:12px;height:12px;border-radius:50%;background:var(--col)}
+.read{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+.read b{display:block;font-size:18px;margin-bottom:4px}
+.read ul{margin:8px 0 0;padding-left:1.2em}.read li{margin:4px 0}
+</style>
+<section class="band"><div class="wrap">
+  <h2>グラフで見ると「傾き＝速さ」</h2>
+  <p>横が <b>時間</b>、縦が <b>進んだ距離</b>。線が <b>急なところは速く</b>、<b>寝ているところはゆっくり</b> 動いています。上のボールと同じタイミングで点が動きます。</p>
+  <div class="graph">
+    <div class="fig"><svg id="curve" viewBox="0 0 440 440" role="img" aria-label="イージングのグラフ"></svg></div>
+    <div>
+      <div class="pick" id="pick"></div>
+      <div class="read" id="read" aria-live="polite"></div>
+    </div>
+  </div>
+</div></section>
+
+<style>
+.cards{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:16px;margin-top:18px}
+@media(max-width:900px){.cards{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:520px){.cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.wc{background:#fff;color:#333;border-radius:12px;box-shadow:0 2px 12px rgba(0,0,0,.08);overflow:hidden;transition-property:transform,box-shadow;cursor:pointer}
+.wc .im{height:90px;background:var(--col)}
+.wc p{margin:0;padding:10px 12px;font-family:'JetBrains Mono',monospace;font-size:13px;font-weight:700}
+.wc:hover,.cards.lift .wc{transform:translateY(-14px);box-shadow:0 12px 28px rgba(0,0,0,.16)}
+.slowrow{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px;align-items:center}
+</style>
+<section class="band" style="background:var(--card)"><div class="wrap">
+  <h2>カードのhoverで比べる</h2>
+  <p>（11-1）実践1と同じ「カードがふわっと浮く」動きです。カードにマウスを乗せるか、ボタンで全部いっしょに動かして比べてみましょう。</p>
+  <div class="slowrow">
+    <button type="button" id="lift">全部いっしょに浮かせる</button>
+    <button type="button" id="slow" class="on">ゆっくり（1s）で見る</button>
+  </div>
+  <div class="cards" id="cards"></div>
+</div></section>
+
+<style>
+.use{width:100%;border-collapse:collapse;margin-top:16px;background:var(--card);border-radius:14px;overflow:hidden}
+.use th,.use td{padding:12px 14px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;font-size:15px}
+.use th{background:var(--code);font-size:13px;color:var(--sub)}
+.use td:first-child{white-space:nowrap}
+.use .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px}
+pre{background:var(--code);border:1px solid var(--line);border-radius:12px;padding:14px 16px;font-family:'JetBrains Mono',monospace;font-size:14px;line-height:1.6;overflow-x:auto;margin:18px 0 0}
+.cm{color:var(--sub)}
+@media(max-width:600px){.use thead{display:none}.use tr{display:grid;padding:8px 0;border-bottom:1px solid var(--line)}.use td{border:0;padding:4px 14px}}
+</style>
+<section class="band"><div class="wrap">
+  <h2>使い分けの目安</h2>
+  <p><b>迷ったら <code>ease</code>（書かなくても初期値）</b>。現れる動きは <code>ease-out</code>、消える動きは <code>ease-in</code> を選ぶと自然に見えます。</p>
+  <table class="use"><thead><tr><th>書き方</th><th>動き</th><th>向いている場面</th></tr></thead><tbody id="use"></tbody></table>
+  <pre><span class="cm">/* 書き方：transition: 変えるもの 時間 イージング; */</span>
+.work-card {
+    transition: transform 0.3s <b>ease-out</b>;
+}</pre>
+</div></section>
+
+<script>
+{
+const E=[
+ {k:'linear',v:[0,0,1,1],c:'--c0',s:'ずっと同じ速さ',r:'機械的。最初から最後まで同じ速さで、少しかたい印象',u:'ずっと回り続けるローディングなど'},
+ {k:'ease',v:[.25,.1,.25,1],c:'--c1',s:'急いで出て、ゆっくり止まる（初期値）',r:'最初に一気に進み、最後はゆっくり止まる。書かないとこれになる',u:'迷ったらこれ。hover全般'},
+ {k:'ease-in',v:[.42,0,1,1],c:'--c2',s:'ゆっくり出て、最後に速く',r:'動き出しが重く、最後に加速して止まる。止まり方が急',u:'画面の外へ消えていく動き'},
+ {k:'ease-out',v:[0,0,.58,1],c:'--c3',s:'速く出て、ゆっくり止まる',r:'すぐ反応して、最後はふんわり止まる。気持ちよく感じやすい',u:'現れる動き・カードが浮く動き・メニューが開く動き'},
+ {k:'ease-in-out',v:[.42,0,.58,1],c:'--c4',s:'ゆっくり出て、ゆっくり止まる',r:'始めと終わりがゆっくり、真ん中が速い。落ち着いた印象',u:'スライドショーの切り替えなど、行って戻る動き'}];
+const css=e=>e.k;
+const $=id=>document.getElementById(id);
+$('lanes').innerHTML=E.map((e,i)=>`<div class="lane" style="--col:var(${e.c})"><div class="lname"><code>${e.k}</code><span>${e.s}</span></div><div class="track" data-i="${i}"><div class="ball demo" style="transition-timing-function:${css(e)}"></div></div></div>`).join('');
+$('pick').innerHTML=E.map((e,i)=>`<button type="button" data-i="${i}" style="--col:var(${e.c})"><i></i>${e.k}</button>`).join('');
+$('cards').innerHTML=E.map(e=>`<div class="wc demo" style="--col:var(${e.c});transition-timing-function:${css(e)}"><div class="im"></div><p>${e.k}</p></div>`).join('');
+$('use').innerHTML=E.map(e=>`<tr><td><span class="dot" style="background:var(${e.c})"></span><code>${e.k}</code></td><td>${e.r}</td><td>${e.u}</td></tr>`).join('');
+
+/* cubic-bezier を解いて、時間 x から 進み y を出す */
+function bez(p){const[x1,y1,x2,y2]=p;const B=(t,a,b)=>3*a*t*(1-t)**2+3*b*t*t*(1-t)+t**3;
+ return x=>{let lo=0,hi=1,t=x;for(let n=0;n<30;n++){const v=B(t,x1,x2);if(Math.abs(v-x)<1e-5)break;v<x?lo=t:hi=t;t=(lo+hi)/2}return B(t,y1,y2)}}
+const F=E.map(e=>bez(e.v));
+const col=i=>getComputedStyle(document.documentElement).getPropertyValue(E[i].c).trim()||'#888';
+let sel=3;
+const svg=$('curve'),P=50,S=340;
+function drawCurve(dotX){
+ const ax=`<line x1="${P}" y1="${P+S}" x2="${P+S}" y2="${P+S}" stroke="currentColor" opacity=".35"/><line x1="${P}" y1="${P}" x2="${P}" y2="${P+S}" stroke="currentColor" opacity=".35"/>
+ <text x="${P+S}" y="${P+S+30}" text-anchor="end" font-size="14" fill="currentColor" opacity=".7">時間 →</text>
+ <text x="${P-12}" y="${P-14}" font-size="14" fill="currentColor" opacity=".7">↑ 進んだ距離</text>
+ <text x="${P}" y="${P+S+30}" font-size="12" fill="currentColor" opacity=".55">スタート</text>
+ <text x="${P+S}" y="${P-14}" text-anchor="middle" font-size="12" fill="currentColor" opacity=".55">ゴール</text>`;
+ const paths=E.map((e,i)=>{let d='';for(let s=0;s<=60;s++){const x=s/60,y=F[i](x);d+=(s?'L':'M')+(P+x*S).toFixed(1)+' '+(P+S-y*S).toFixed(1)}
+  return `<path d="${d}" fill="none" stroke="${col(i)}" stroke-width="${i===sel?5:2}" opacity="${i===sel?1:.3}" stroke-linecap="round"/>`}).join('');
+ let dot='';if(dotX!=null){const y=F[sel](dotX);dot=`<line x1="${P+dotX*S}" y1="${P+S}" x2="${P+dotX*S}" y2="${P+S-y*S}" stroke="${col(sel)}" stroke-dasharray="4 4" opacity=".6"/><circle cx="${P+dotX*S}" cy="${P+S-y*S}" r="9" fill="${col(sel)}" stroke="#fff" stroke-width="2"/>`}
+ svg.innerHTML=`<g style="color:var(--ink)">${ax}</g>${paths}${dot}`;
+}
+function showRead(){const e=E[sel];$('read').innerHTML=`<b style="color:${col(sel)}"><code>${e.k}</code></b>${e.r}<ul><li>向いている場面：${e.u}</li></ul>`;
+ $('pick').querySelectorAll('button').forEach(b=>b.classList.toggle('on',+b.dataset.i===sel));}
+$('pick').addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b)return;sel=+b.dataset.i;showRead();drawCurve(null)});
+
+/* レーンの再生 */
+const tracks=[...document.querySelectorAll('.track')],balls=[...document.querySelectorAll('.ball')];
+let dur=1.5,playing=true,timer=null,startT=0,dir=1,raf=0;
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+function setDur(){balls.forEach(b=>b.style.transitionDuration=dur+'s');$('durv').textContent=dur+'s'}
+function step(){dir=tracks[0].classList.contains('go')?-1:1;tracks.forEach(t=>t.classList.toggle('go'));startT=performance.now();cancelAnimationFrame(raf);raf=requestAnimationFrame(tick)}
+function tick(now){const x=Math.min(1,(now-startT)/(dur*1000));drawCurve(dir>0?x:null);if(x<1)raf=requestAnimationFrame(tick)}
+function loop(){clearTimeout(timer);if(!playing)return;step();timer=setTimeout(loop,dur*1000+900)}
+$('play').addEventListener('click',()=>{playing=!playing;$('play').textContent=playing?'一時停止':'くり返し再生';$('play').classList.toggle('on',playing);if(playing)loop();else clearTimeout(timer)});
+$('once').addEventListener('click',()=>{playing=false;clearTimeout(timer);$('play').textContent='くり返し再生';$('play').classList.remove('on');tracks.forEach(t=>t.classList.remove('go'));void document.body.offsetWidth;setTimeout(step,60)});
+$('dur').addEventListener('input',e=>{dur=+e.target.value;setDur()});
+
+/* カード */
+const cards=$('cards'),wcs=[...cards.children];let slow=true;
+function setCardDur(){wcs.forEach(c=>c.style.transitionDuration=slow?'1s':'.3s')}
+$('slow').addEventListener('click',()=>{slow=!slow;$('slow').classList.toggle('on',slow);$('slow').textContent=slow?'ゆっくり（1s）で見る':'授業と同じ速さ（0.3s）で見る';setCardDur()});
+$('lift').addEventListener('click',()=>{cards.classList.toggle('lift');$('lift').textContent=cards.classList.contains('lift')?'全部いっしょに戻す':'全部いっしょに浮かせる'});
+
+setDur();setCardDur();showRead();drawCurve(null);
+if(reduce){playing=false;$('play').textContent='くり返し再生';$('play').classList.remove('on')}else loop();
+}
+</script>
+</body>
+</html>
